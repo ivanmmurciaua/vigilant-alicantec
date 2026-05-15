@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Planificador de rondas</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="toolbar" aria-label="Parámetros de planificación">
+        <div>
+          <h1>Planificador de rondas</h1>
+          <p>Propuesta automática para empresas de vigilancia, con trazabilidad y SQL listo para revisar.</p>
+          <div class="value-strip" aria-label="Criterios de calidad">
+            <span>Zona coherente</span>
+            <span>Sin solapes</span>
+            <span>Prioridad por relevancia</span>
+            <span>SQL revisable</span>
+          </div>
+        </div>
+        <form id="plan-form" class="controls">
+          <label>
+            <span>Fecha y hora de inicio</span>
+            <input id="start" name="start" type="datetime-local" value="2026-06-01T08:00" required>
+          </label>
+          <label>
+            <span>Fecha y hora de fin</span>
+            <input id="end" name="end" type="datetime-local" value="2026-06-01T18:00" required>
+          </label>
+          <label class="zone-field">
+            <span>Zona</span>
+            <input id="zone" name="zone" type="number" value="2" min="1" required>
+          </label>
+          <button type="submit">Generar planificación</button>
+        </form>
+      </section>
+
+      <section class="metrics" aria-label="Resumen">
+        <article class="metric-blue">
+          <span>Rondas</span>
+          <strong id="metric-rounds">-</strong>
+          <small>planificadas</small>
+        </article>
+        <article class="metric-green">
+          <span>Puntos</span>
+          <strong id="metric-points">-</strong>
+          <small>incluidos</small>
+        </article>
+        <article class="metric-amber">
+          <span>Avisos</span>
+          <strong id="metric-warnings">-</strong>
+          <small>operativos</small>
+        </article>
+        <article class="metric-red">
+          <span>Validación</span>
+          <strong id="metric-validation">-</strong>
+          <small>automática</small>
+        </article>
+      </section>
+
+      <section id="status" class="status" aria-live="polite">Preparado para generar la planificación.</section>
+
+      <section class="workspace">
+        <aside class="round-list">
+          <div class="section-title">
+            <h2>Rondas propuestas</h2>
+            <span id="round-count">0</span>
+          </div>
+          <div id="round-list"></div>
+        </aside>
+
+        <section class="main-panel">
+          <div class="section-title">
+            <h2>Línea temporal por operario</h2>
+            <span id="time-range">-</span>
+          </div>
+          <div class="timeline-legend" aria-label="Leyenda de timeline">
+            <span><i class="legend-high"></i> Alta prioridad</span>
+            <span><i class="legend-medium"></i> Prioridad media</span>
+            <span><i class="legend-low"></i> Prioridad baja</span>
+          </div>
+          <div id="timeline" class="timeline"></div>
+
+          <div class="detail-grid">
+            <article>
+              <div class="section-title">
+                <h2>Detalle de la ronda</h2>
+                <span id="detail-score">-</span>
+              </div>
+              <div id="round-detail" class="round-detail empty">Selecciona una ronda para ver sus puntos y justificación.</div>
+            </article>
+
+            <article>
+              <div class="section-title">
+                <h2>Validación automática</h2>
+                <span id="validation-state">-</span>
+              </div>
+              <div id="validation-list" class="message-list"></div>
+            </article>
+          </div>
+
+          <article class="insight-panel">
+            <div class="section-title">
+              <h2>Lectura ejecutiva</h2>
+              <span id="insight-state">-</span>
+            </div>
+            <div id="insight-content" class="insight-content"></div>
+          </article>
+
+          <article class="ai-panel">
+            <div class="section-title">
+              <div>
+                <h2>Asistente IA</h2>
+                <p>Analiza el plan validado y propone mejoras operativas sin modificar el SQL.</p>
+              </div>
+              <button id="analyze-ai" type="button">Analizar con IA</button>
+            </div>
+            <div id="ai-status" class="ai-status">Configura una API key o inicia sesión en Codex CLI para pedir análisis IA.</div>
+            <div id="ai-content" class="ai-content"></div>
+          </article>
+
+          <article class="sql-panel">
+            <div class="section-title">
+              <h2>SQL generado</h2>
+              <button id="copy-sql" type="button">Copiar SQL</button>
+            </div>
+            <pre id="sql-output">Aún no se ha generado SQL.</pre>
+          </article>
+        </section>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
