@@ -41,6 +41,15 @@ def load_archive(path: str, member: str = "vria.sql") -> LoadedData:
 
 
 def extract_archive_member(path: str, member: str = "vria.sql") -> str:
+    try:
+        import py7zr
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with py7zr.SevenZipFile(path, mode="r") as archive:
+                archive.extract(targets=[member], path=tmp)
+            return (Path(tmp) / member).read_text(encoding="utf-8", errors="replace")
+    except ImportError:
+        pass
     result = subprocess.run(
         ["tar", "-xOf", path, member],
         check=True,

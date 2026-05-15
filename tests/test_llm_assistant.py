@@ -122,6 +122,90 @@ class LlmAssistantTests(unittest.TestCase):
         self.assertEqual(result["proveedor"], "codex")
         self.assertEqual(result["analisis"]["veredicto"], "Apto.")
 
+    def test_anthropic_provider_calls_messages_endpoint(self):
+        def opener(req, timeout):
+            body = json.loads(req.data.decode("utf-8"))
+            self.assertEqual(req.full_url, "https://api.anthropic.com/v1/messages")
+            self.assertIn("X-api-key", req.headers)
+            self.assertIn("Anthropic-version", req.headers)
+            self.assertIn("system", body)
+            self.assertNotIn("response_format", body)
+            messages = body["messages"]
+            self.assertEqual(messages[0]["role"], "user")
+            return FakeResponse(
+                {
+                    "content": [
+                        {
+                            "text": json.dumps(
+                                {
+                                    "resumen_ejecutivo": "Plan evaluado por Claude.",
+                                    "veredicto": "Apto.",
+                                    "fortalezas": ["Cobertura completa."],
+                                    "riesgos": [],
+                                    "mejoras": [],
+                                    "preguntas_operativas": [],
+                                }
+                            )
+                        }
+                    ]
+                }
+            )
+
+        result = analyze_plan_with_llm(
+            {"plan": {"rondas": []}},
+            api_key="sk-ant-test",
+            provider="anthropic",
+            opener=opener,
+        )
+
+        self.assertEqual(result["estado"], "ok")
+        self.assertEqual(result["proveedor"], "anthropic")
+        self.assertIn("claude", result["modelo"])
+        self.assertEqual(result["analisis"]["resumen_ejecutivo"], "Plan evaluado por Claude.")
+
+    def test_auto_provider_prefers_anthropic_key(self):
+        called_urls = []
+
+        def opener(req, timeout):
+            called_urls.append(req.full_url)
+            return FakeResponse(
+                {
+                    "content": [
+                        {
+                            "text": json.dumps(
+                                {
+                                    "resumen_ejecutivo": "Auto Claude.",
+                                    "veredicto": "OK.",
+                                    "fortalezas": [],
+                                    "riesgos": [],
+                                    "mejoras": [],
+                                    "preguntas_operativas": [],
+                                }
+                            )
+                        }
+                    ]
+                }
+            )
+
+        import os
+        original = os.environ.get("ANTHROPIC_API_KEY")
+        try:
+            os.environ["ANTHROPIC_API_KEY"] = "sk-ant-auto-test"
+            result = analyze_plan_with_llm(
+                {"plan": {"rondas": []}},
+                provider="auto",
+                opener=opener,
+            )
+        finally:
+            if original is None:
+                os.environ.pop("ANTHROPIC_API_KEY", None)
+            else:
+                os.environ["ANTHROPIC_API_KEY"] = original
+
+        self.assertEqual(result["estado"], "ok")
+        self.assertEqual(result["proveedor"], "anthropic")
+        self.assertIn("api.anthropic.com", called_urls[0])
+
     def test_sanitize_analysis_normalizes_unknown_values(self):
         analysis = sanitize_analysis({"riesgos": [{"titulo": "R", "severidad": "urgente"}], "mejoras": [{"titulo": "M", "impacto": "enorme"}]})
 

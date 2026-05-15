@@ -133,7 +133,33 @@ La integración IA no sustituye al motor de planificación. El flujo es:
 3. el LLM recibe un resumen compacto sin SQL ni volcado completo,
 4. la UI muestra fortalezas, riesgos, mejoras y preguntas operativas.
 
-### Opción A: Usar Codex CLI Con Tu Suscripción
+### Opción A: Usar Claude / Anthropic API
+
+Configura la clave antes de arrancar el servidor:
+
+```bash
+export VIGILANT_LLM_PROVIDER="anthropic"
+export ANTHROPIC_API_KEY="tu_api_key"
+python3 -m vigilant_planner.webapp \
+  --archive vria.7z \
+  --port 8788
+```
+
+Si quieres forzar un modelo concreto de Claude:
+
+```bash
+export VIGILANT_ANTHROPIC_MODEL="claude-opus-4-7"
+```
+
+El modelo por defecto es `claude-sonnet-4-6`. Si el análisis tarda en responder, puedes subir el tiempo máximo de espera:
+
+```bash
+export VIGILANT_ANTHROPIC_TIMEOUT="180"
+```
+
+Con `VIGILANT_LLM_PROVIDER="auto"`, si existe `ANTHROPIC_API_KEY` en el entorno se usa Claude con prioridad sobre las demás opciones.
+
+### Opción B: Usar Codex CLI Con Tu Suscripción
 
 Si tienes Codex autenticado con tu plan de ChatGPT, puedes usarlo sin pegar una API key en esta app:
 
@@ -163,7 +189,7 @@ Si Codex tarda en arrancar o el plan es grande, puedes subir el tiempo máximo:
 export VIGILANT_CODEX_TIMEOUT="300"
 ```
 
-### Opción B: Usar OpenAI API
+### Opción C: Usar OpenAI API
 
 Configura la clave antes de arrancar el servidor:
 
@@ -182,7 +208,7 @@ También se acepta `OPENAI_API_KEY`. Si usas un endpoint compatible distinto:
 export VIGILANT_LLM_BASE_URL="https://api.openai.com/v1/chat/completions"
 ```
 
-Con `VIGILANT_LLM_PROVIDER="auto"`, la app usa API key si existe; si no existe, intenta usar `codex` si está instalado.
+Con `VIGILANT_LLM_PROVIDER="auto"`, la app prueba en orden: `ANTHROPIC_API_KEY` → `VIGILANT_LLM_API_KEY` / `OPENAI_API_KEY` → `codex` si está instalado.
 
 La IA no genera SQL alternativo ni aplica cambios automáticamente; cualquier mejora propuesta debe volver a pasar por el motor y la validación.
 

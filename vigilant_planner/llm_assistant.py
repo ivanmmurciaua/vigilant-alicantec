@@ -16,6 +16,11 @@ DEFAULT_CODEX_TIMEOUT = 180
 MAX_ROUNDS_FOR_CONTEXT = 18
 MAX_POINTS_PER_ROUND = 12
 
+ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_API_VERSION = "2023-06-01"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
+DEFAULT_ANTHROPIC_TIMEOUT = 120
+
 
 SYSTEM_PROMPT = """Eres un asistente experto en planificación operativa de rondas de vigilancia.
 Analiza planes ya generados por un motor determinista. No inventes datos, no propongas saltarte turnos,
@@ -63,8 +68,26 @@ def analyze_plan_with_llm(
         provider = os.environ.get("VIGILANT_LLM_PROVIDER") or DEFAULT_PROVIDER
 
     provider = provider.lower().strip()
-    if provider not in {"auto", "openai", "codex"}:
-        return _error_response(model, "VIGILANT_LLM_PROVIDER debe ser 'auto', 'openai' o 'codex'.")
+    if provider not in {"auto", "openai", "codex", "anthropic"}:
+        return _error_response(model, "VIGILANT_LLM_PROVIDER debe ser 'auto', 'openai', 'anthropic' o 'codex'.")
+
+    if provider == "anthropic":
+        anthropic_key = os.environ.get("ANTHROPIC_API_KEY") or api_key
+        if not anthropic_key:
+            return {
+                "estado": "sin_configurar",
+                "modelo": DEFAULT_ANTHROPIC_MODEL,
+                "mensaje": "Configura ANTHROPIC_API_KEY para activar el análisis con Claude.",
+                "analisis": _empty_analysis(),
+            }
+        anthropic_model = os.environ.get("VIGILANT_ANTHROPIC_MODEL") or DEFAULT_ANTHROPIC_MODEL
+        return _analyze_with_anthropic(plan_payload, anthropic_key, anthropic_model, _anthropic_timeout(timeout), opener or request.urlopen)
+
+    if provider == "auto":
+        anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
+        if anthropic_key:
+            anthropic_model = os.environ.get("VIGILANT_ANTHROPIC_MODEL") or DEFAULT_ANTHROPIC_MODEL
+            return _analyze_with_anthropic(plan_payload, anthropic_key, anthropic_model, _anthropic_timeout(timeout), opener or request.urlopen)
 
     if provider == "codex" or (provider == "auto" and not api_key and _find_codex(codex_path)):
         return _analyze_with_codex(
@@ -85,7 +108,7 @@ def analyze_plan_with_llm(
         return {
             "estado": "sin_configurar",
             "modelo": model,
-            "mensaje": "Configura una API key o inicia sesión en Codex CLI con 'codex login'.",
+            "mensaje": "Configura ANTHROPIC_API_KEY (Claude), OPENAI_API_KEY o inicia sesión en Codex CLI con 'codex login'.",
             "analisis": _empty_analysis(),
         }
 
@@ -149,6 +172,62 @@ def sanitize_analysis(value: Dict) -> Dict:
         "riesgos": [_risk(item) for item in _list(value.get("riesgos"))],
         "mejoras": [_improvement(item) for item in _list(value.get("mejoras"))],
         "preguntas_operativas": [_text(item) for item in _list(value.get("preguntas_operativas"))],
+    }
+
+
+def _analyze_with_anthropic(
+    plan_payload: Dict,
+    api_key: str,
+    model: str,
+    timeout: int,
+    opener: Callable,
+) -> Dict:
+    body = {
+        "model": model,
+        "max_tokens": 8192,
+        "system": SYSTEM_PROMPT,
+        "messages": [
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "instrucciones": USER_INSTRUCTIONS,
+                        "planificacion": compact_plan_for_llm(plan_payload),
+                    },
+                    ensure_ascii=False,
+                ),
+            }
+        ],
+    }
+
+    encoded = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = request.Request(
+        ANTHROPIC_BASE_URL,
+        data=encoded,
+        method="POST",
+        headers={
+            "x-api-key": api_key,
+            "anthropic-version": ANTHROPIC_API_VERSION,
+            "Content-Type": "application/json",
+        },
+    )
+
+    try:
+        with opener(req, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        content = payload["content"][0]["text"]
+        analysis = sanitize_analysis(_parse_json_content(content))
+    except json.JSONDecodeError as exc:
+        return _error_response(model, f"Claude no devolvió JSON válido: {exc}")
+    except (HTTPError, URLError, TimeoutError, OSError, KeyError, IndexError, TypeError) as exc:
+        return _error_response(model, f"No se pudo completar el análisis con Claude: {exc}")
+
+    return {
+        "estado": "ok",
+        "modelo": model,
+        "proveedor": "anthropic",
+        "mensaje": "Análisis IA generado por Claude sobre el plan validado por el motor.",
+        "analisis": analysis,
     }
 
 
@@ -341,6 +420,16 @@ def _safe_unlink(path: str) -> None:
 
 def _truthy(value: Optional[str]) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "si", "sí"}
+
+
+def _anthropic_timeout(requested_timeout: int) -> int:
+    configured = os.environ.get("VIGILANT_ANTHROPIC_TIMEOUT")
+    if configured:
+        try:
+            return max(1, int(configured))
+        except ValueError:
+            return DEFAULT_ANTHROPIC_TIMEOUT
+    return max(requested_timeout, DEFAULT_ANTHROPIC_TIMEOUT)
 
 
 def _codex_timeout(requested_timeout: int) -> int:
